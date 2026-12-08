@@ -5,16 +5,16 @@ edition = "2024"
 
 [dependencies]
 bzip2 = "0.6.1"
-flate2 = "1.1.10"
+flate2 = "1.1.11"
 live-region = "0.3.3"
 serde = { version = "1.0.229", features = ["derive"] }
-sevenz-rust2 = "0.25.0"
+sevenz-rust2 = "0.27.0"
 tar = "0.4.46"
-toml = "1.1.8"
-wxdragon = { version = "0.9.23", default-features = false }
+toml = "1.2.3"
+wxdragon = { version = "0.9.25", default-features = false }
 xz2 = "0.1.7"
-zip = { version = "9.1.0", default-features = false, features = ["deflate", "bzip2", "zstd"] }
-zstd = "0.14.3"
+zip = { version = "9.9.0", default-features = false, features = ["deflate", "bzip2", "zstd"] }
+zstd = "0.14.5"
 
 [build-dependencies]
 embed-manifest = "1.5.1"
