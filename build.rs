@@ -4,11 +4,13 @@ use embed_manifest::{
 	new_manifest,
 };
 use shipfitter::{
-	build::{configure_file, target_profile_dir},
+	build::{configure_file, embed_commit_info, target_profile_dir},
 	docs::{Page, convert},
 };
 
 fn main() {
+	// The updater tells development builds apart by commit.
+	embed_commit_info("TOOLSY");
 	if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
 		embed_manifest(
 			new_manifest("Toolsy")

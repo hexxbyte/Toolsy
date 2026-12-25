@@ -44,6 +44,17 @@ impl Manager {
 	}
 }
 
+/// Which releases the updater offers.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+	/// Tagged releases.
+	#[default]
+	Stable,
+	/// A new build for every change, which may be unstable.
+	Dev,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Package {
 	pub manager: Manager,
@@ -61,6 +72,12 @@ pub struct Config {
 	/// Show packages sorted alphabetically instead of in config order.
 	#[serde(default)]
 	pub sort_alphabetically: bool,
+	/// Whether to look for an update when Toolsy starts.
+	#[serde(default = "default_true")]
+	pub check_updates_on_start: bool,
+	/// Whether the updater offers releases or development builds.
+	#[serde(default)]
+	pub update_channel: UpdateChannel,
 	/// Folder custom packages are extracted to; each gets its own subfolder.
 	#[serde(default = "default_extract_dir")]
 	pub extract_dir: String,
@@ -69,6 +86,10 @@ pub struct Config {
 	pub manager_order: Vec<Manager>,
 	#[serde(default, rename = "package")]
 	pub packages: Vec<Package>,
+}
+
+const fn default_true() -> bool {
+	true
 }
 
 /// Where Toolsy keeps its files: beside the executable when portable, in `%APPDATA%\Toolsy` when
@@ -87,6 +108,8 @@ impl Default for Config {
 		Self {
 			first_run_done: false,
 			sort_alphabetically: false,
+			check_updates_on_start: true,
+			update_channel: UpdateChannel::default(),
 			extract_dir: default_extract_dir(),
 			manager_order: Vec::new(),
 			packages: Vec::new(),

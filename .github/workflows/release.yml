@@ -22,12 +22,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo run -p xtask --release --locked -- release
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
           name: toolsy-${{ matrix.arch }}
           path: |
             target/release/toolsy-${{ matrix.arch }}.zip
-            target/release/toolsy-${{ matrix.arch }}-setup.exe
+            target/release/toolsy-${{ matrix.arch }}.zip.minisig
+            target/release/toolsy_setup-${{ matrix.arch }}.exe
+            target/release/toolsy_setup-${{ matrix.arch }}.exe.minisig
           if-no-files-found: error
 
   release:
@@ -43,4 +48,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/toolsy-x64.zip dist/toolsy-x64-setup.exe dist/toolsy-arm64.zip dist/toolsy-arm64-setup.exe --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes
+        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes

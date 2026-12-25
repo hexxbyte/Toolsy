@@ -14,12 +14,21 @@ It supports five package managers, plus custom download URLs:
 
 Toolsy comes in two forms:
 
-* Installer - `toolsy-x64-setup.exe` or `toolsy-arm64-setup.exe`. It installs Toolsy for all users. Your settings are saved in `%APPDATA%\Toolsy`.
+* Installer - `toolsy_setup-x64.exe` or `toolsy_setup-arm64.exe`. It installs Toolsy for all users. Your settings are saved in `%APPDATA%\Toolsy`.
 * Portable - `toolsy-x64.zip` or `toolsy-arm64.zip`. Unzip it anywhere and run `toolsy.exe`. Your settings are saved in the same folder, so you can move the whole folder to another PC.
 
 Toolsy tells the two apart by the `unins000.exe` file the installer leaves next to `toolsy.exe`.
 
-To use a different folder for your settings, set the `TOOLSY_CONFIG_DIR` environment variable to it.
+## Updating Toolsy
+
+Toolsy checks for a new version when it starts, and when you choose Check for Updates from the File menu. If one is available, it shows what changed and asks whether to install it. It downloads the update, checks its signature, and then restarts. An update that fails the check is never installed.
+
+The installed version runs the installer silently. The portable version replaces its own files, so keep it in a folder you can write to.
+
+There are two update channels, which you choose in Settings:
+
+* Stable releases - tagged releases. This is the default.
+* Test builds - a new build for every change made to Toolsy. It has the newest features and fixes, and may also have new bugs.
 
 ## Using Toolsy
 
@@ -113,6 +122,8 @@ You can also open Settings from the File menu.
 Available settings include:
 
 * Sort packages alphabetically - off by default. This changes only how packages are displayed; it does not change their order in `toolsy.toml`.
+* Check for updates when Toolsy starts - on by default. Check for Updates in the File menu works either way.
+* Update channel - Stable releases or Test builds. See [Updating Toolsy](#updating-toolsy).
 * Default extract location - specifies where custom archive packages are extracted. A Browse button is provided.
 
 You can open the context menu for either list by pressing Shift+F10, or pressing the Applications key.

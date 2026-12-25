@@ -12,6 +12,7 @@ flate2 = "1.1.11"
 homeport = "0.1.0"
 live-region = "0.3.3"
 serde = { version = "1.0.229", features = ["derive"] }
+ship-shape = "0.6.1"
 sevenz-rust2 = "0.27.0"
 tar = "0.4.46"
 toml = "1.2.3"

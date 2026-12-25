@@ -3,6 +3,7 @@
 mod archive;
 mod config;
 mod managers;
+mod updater;
 
 use std::{
 	cell::RefCell,
@@ -15,7 +16,7 @@ use std::{
 	time::{SystemTime, UNIX_EPOCH},
 };
 
-use config::{Config, Manager, Package};
+use config::{Config, Manager, Package, UpdateChannel};
 use managers::{Bucket, Hit, Msg};
 use wxdragon::prelude::*;
 
@@ -68,6 +69,7 @@ const ID_SETTINGS: i32 = ID_HIGHEST + 13;
 const ID_CUSTOM: i32 = ID_HIGHEST + 14;
 const ID_BUCKETS: i32 = ID_HIGHEST + 15;
 const ID_INSTALL_STORE: i32 = ID_HIGHEST + 16;
+const ID_UPDATE: i32 = ID_HIGHEST + 17;
 
 thread_local! {
 	static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
@@ -1258,9 +1260,18 @@ fn upgrade_current(app: &Rc<App>) {
 }
 
 fn settings_dialog(app: &Rc<App>) {
-	let dlg = Dialog::builder(&app.frame, "Settings").with_size(560, 220).build();
+	let dlg = Dialog::builder(&app.frame, "Settings").with_size(560, 320).build();
 	let sort = CheckBox::builder(&dlg).with_label("&Sort packages alphabetically").build();
 	sort.set_value(app.state.borrow().config.sort_alphabetically);
+	let updates = CheckBox::builder(&dlg).with_label("Check for &updates when Toolsy starts").build();
+	updates.set_value(app.state.borrow().config.check_updates_on_start);
+	let channel_label = StaticText::builder(&dlg).with_label("Update &channel:").build();
+	let channel =
+		Choice::builder(&dlg).with_choices(vec!["Stable releases".to_string(), "Test builds".to_string()]).build();
+	channel.set_selection(u32::from(app.state.borrow().config.update_channel == UpdateChannel::Dev));
+	let channel_row = BoxSizer::builder(Orientation::Horizontal).build();
+	channel_row.add(&channel_label, 0, SizerFlag::AlignCenterVertical | SizerFlag::Right, 8);
+	channel_row.add(&channel, 0, SizerFlag::empty(), 0);
 	let extract_label = StaticText::builder(&dlg).with_label("Default &extract location for custom packages:").build();
 	let extract = TextCtrl::builder(&dlg).with_value(&app.state.borrow().config.extract_dir).build();
 	let browse = Button::builder(&dlg).with_label("&Browse...").build();
@@ -1275,6 +1286,8 @@ fn settings_dialog(app: &Rc<App>) {
 	buttons.add(&cancel, 0, SizerFlag::All, 4);
 	let top = BoxSizer::builder(Orientation::Vertical).build();
 	top.add(&sort, 0, SizerFlag::All, 12);
+	top.add(&updates, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom, 12);
+	top.add_sizer(&channel_row, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Bottom, 12);
 	top.add(&extract_label, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, 12);
 	top.add_sizer(&extract_row, 0, SizerFlag::Expand | SizerFlag::All, 12);
 	top.add_stretch_spacer(1);
@@ -1298,6 +1311,9 @@ fn settings_dialog(app: &Rc<App>) {
 		{
 			let mut st = app.state.borrow_mut();
 			st.config.sort_alphabetically = sort.get_value();
+			st.config.check_updates_on_start = updates.get_value();
+			st.config.update_channel =
+				if channel.get_selection() == Some(1) { UpdateChannel::Dev } else { UpdateChannel::Stable };
 			let dir = extract.get_value().trim().to_string();
 			st.config.extract_dir = if dir.is_empty() { config::default_extract_dir() } else { dir };
 		}
@@ -1310,6 +1326,7 @@ fn settings_dialog(app: &Rc<App>) {
 fn build_menu_bar(frame: &Frame) {
 	let file = Menu::builder().build();
 	file.append(ID_SETTINGS, "S&ettings...	Ctrl+,", "Change Toolsy settings", ItemKind::Normal);
+	file.append(ID_UPDATE, "Check for &Updates...", "Look for a newer version of Toolsy", ItemKind::Normal);
 	file.append_separator();
 	file.append(ID_EXIT, "E&xit", "Close Toolsy", ItemKind::Normal);
 	let packages = Menu::builder().build();
@@ -1427,6 +1444,10 @@ fn handle_menu(app: &Rc<App>, id: i32) -> bool {
 			install_manager(app, m, Box::new(|_, _| {}));
 		}
 		ID_SETTINGS => settings_dialog(app),
+		ID_UPDATE => {
+			let channel = app.state.borrow().config.update_channel;
+			updater::check(&app.frame, false, channel);
+		}
 		ID_EXIT => app.frame.close(false),
 		_ => return false,
 	}
@@ -1610,18 +1631,29 @@ fn main() {
 		}
 
 		app.frame.show(true);
+		// After an update's relaunch, Windows opens the window behind whatever the user was doing.
+		ship_shape::ui::bring_to_front_after_update(&app.frame);
 		app.frame.centre();
 		app.managers_list.set_focus();
-		if !first_run_done {
-			let app = app;
-			// Deferred so the window is up before the first question.
+		// Both are deferred so the window is up before the first question.
+		if first_run_done {
+			call_after(Box::new(|| {
+				let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
+				let (check, channel) = {
+					let st = app.state.borrow();
+					(st.config.check_updates_on_start, st.config.update_channel)
+				};
+				if check {
+					updater::check(&app.frame, true, channel);
+				}
+			}));
+		} else {
 			call_after(Box::new(|| {
 				if let Some(app) = APP.with(|a| a.borrow().clone()) {
 					let missing = Manager::REAL.into_iter().filter(|m| !is_installed(&app, *m)).collect();
 					first_run(&app, missing);
 				}
 			}));
-			drop(app);
 		}
 	});
 }

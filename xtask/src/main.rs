@@ -8,6 +8,7 @@ use std::{
 use shipfitter::{
 	host_arch_suffix,
 	package::{Zip, cargo_build_release, inno_setup},
+	sign::Minisign,
 };
 
 fn main() -> ExitCode {
@@ -43,9 +44,20 @@ fn release() -> Result<(), Box<dyn Error>> {
 	zip.file(&exe, "toolsy.exe")?.file(&target_dir.join("readme.html"), "readme.html")?;
 	zip.finish()?;
 	println!("Created portable zip: {}", zip_path.display());
+	let mut files = vec![zip_path];
 	// build.rs writes the script from toolsy.iss.in next to the executable.
 	if inno_setup(&target_dir.join("toolsy.iss"))? {
-		println!("Created installer: {}", target_dir.join(format!("toolsy-{arch}-setup.exe")).display());
+		let setup_path = target_dir.join(format!("toolsy_setup-{arch}.exe"));
+		println!("Created installer: {}", setup_path.display());
+		files.push(setup_path);
+	}
+	// The updater refuses a download that has no signature beside it.
+	if let Some(signer) = Minisign::from_env()? {
+		for file in &files {
+			println!("Signed: {}", signer.sign(file)?.display());
+		}
+	} else {
+		println!("MINISIGN_KEY is not set, so the files are unsigned and the updater will not install them.");
 	}
 	Ok(())
 }

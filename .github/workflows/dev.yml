@@ -1,0 +1,85 @@
+name: Development build
+
+# Every push to main replaces the assets of the `latest` pre-release, which the updater's
+# development channel compares its own commit against.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run -p xtask --release --locked -- release
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+      # Without MINISIGN_KEY there are no signatures, so this fails instead of publishing a
+      # build the updater would refuse.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: toolsy-dev-${{ matrix.arch }}
+          path: |
+            target/release/toolsy-${{ matrix.arch }}.zip
+            target/release/toolsy-${{ matrix.arch }}.zip.minisig
+            target/release/toolsy_setup-${{ matrix.arch }}.exe
+            target/release/toolsy_setup-${{ matrix.arch }}.exe.minisig
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # Two runs publishing at once would leave one run's installer beside another's signature, so
+    # they queue instead of being cancelled.
+    concurrency:
+      group: dev-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      # A queued run whose commit has since been superseded would replace the newer build.
+      - name: Check this is still the head of main
+        id: freshness
+        run: |
+          head=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$head" = "${{ github.sha }}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::main has moved on to $head, leaving the release to that build"
+          fi
+      # The updater reads these lines: newest first, a seven character hash, then the message.
+      - name: Write release notes
+        if: steps.freshness.outputs.current == 'true'
+        run: |
+          since=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          if [ -n "$since" ]; then range="$since..HEAD"; else range="HEAD"; fi
+          git log --abbrev=7 --max-count=50 --pretty=format:"- %h %s" "$range" > notes.md
+      - name: Publish the development build
+        if: steps.freshness.outputs.current == 'true'
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest dist/* --prerelease --target "${{ github.sha }}" --title "Development Build" --notes-file notes.md
