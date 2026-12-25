@@ -26,6 +26,7 @@ type BucketsCb = Box<dyn Fn(Vec<String>, Vec<Bucket>)>;
 struct State {
 	config: Config,
 	installed: Vec<Manager>,
+	store_installed: bool,
 	/// The manager shown in the packages list.
 	current: Manager,
 	/// Row in the packages list -> index into config.packages.
@@ -66,6 +67,7 @@ const ID_INSTALL_MANAGER: i32 = ID_HIGHEST + 12;
 const ID_SETTINGS: i32 = ID_HIGHEST + 13;
 const ID_CUSTOM: i32 = ID_HIGHEST + 14;
 const ID_BUCKETS: i32 = ID_HIGHEST + 15;
+const ID_INSTALL_STORE: i32 = ID_HIGHEST + 16;
 
 thread_local! {
 	static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
@@ -145,9 +147,38 @@ fn begin_job(app: &Rc<App>, done: Option<Done>) -> Option<u64> {
 }
 
 fn redetect(app: &Rc<App>) {
-	let found = managers::detect();
-	app.state.borrow_mut().installed = found;
+	let (found, store) = managers::detect();
+	{
+		let mut st = app.state.borrow_mut();
+		st.installed = found;
+		st.store_installed = store;
+	}
+	update_store_item(app);
 	refresh_tree(app);
+}
+
+/// The Store can only be installed when it is missing.
+fn update_store_item(app: &App) {
+	let missing = !app.state.borrow().store_installed;
+	if let Some(bar) = app.frame.get_menu_bar() {
+		bar.enable_item(ID_INSTALL_STORE, missing);
+	}
+}
+
+fn install_store(app: &Rc<App>) {
+	log(app, "=== Installing Microsoft Store ===");
+	let done: Done = Box::new(|app, _ok| {
+		redetect(app);
+		if app.state.borrow().store_installed {
+			log(app, "Microsoft Store is now installed.");
+		} else {
+			log(
+				app,
+				"Microsoft Store still was not detected. It may still be installing; restart Toolsy to check again.",
+			);
+		}
+	});
+	start_job(app, managers::install_store_script(), Some(done));
 }
 
 fn install_manager(app: &Rc<App>, m: Manager, done: Done) {
@@ -719,7 +750,8 @@ fn custom_dialog(app: &Rc<App>, title: &str, initial: Option<&Package>) -> Optio
 
 fn hit_label(h: &Hit, selected: bool) -> String {
 	let ver = if h.version.is_empty() { String::new() } else { format!(", version {}", h.version) };
-	format!("{}, {}{}{}", h.name, h.id, ver, if selected { ", selected" } else { "" })
+	let source = if h.source.is_empty() { String::new() } else { format!(", source {}", h.source) };
+	format!("{}, {}{ver}{source}{}", h.name, h.id, if selected { ", selected" } else { "" })
 }
 
 /// Search dialog: search a manager, check results, add them to the config (no install).
@@ -1295,6 +1327,7 @@ fn build_menu_bar(frame: &Frame) {
 		ItemKind::Normal,
 	);
 	packages.append(ID_BUCKETS, "Scoop &Buckets...\tCtrl+B", "Add or remove Scoop buckets", ItemKind::Normal);
+	packages.append(ID_INSTALL_STORE, "Install Microsoft S&tore", "Install the Microsoft Store", ItemKind::Normal);
 	packages.append_separator();
 	packages.append(ID_INSTALL_SELECTED, "&Install Selected	Ctrl+I", "Install the selected packages", ItemKind::Normal);
 	packages.append(ID_UPGRADE_SELECTED, "&Upgrade Selected	Ctrl+U", "Upgrade the selected packages", ItemKind::Normal);
@@ -1328,6 +1361,13 @@ fn append_buckets(app: &App, menu: &Menu) {
 	}
 }
 
+fn append_store(app: &App, menu: &Menu) {
+	let st = app.state.borrow();
+	if st.current == Manager::Winget && !st.store_installed {
+		menu.append(ID_INSTALL_STORE, "Install Microsoft S&tore", "", ItemKind::Normal);
+	}
+}
+
 fn show_package_menu(app: &Rc<App>) {
 	let mut menu = Menu::builder().build();
 	append_install_manager(app, &menu);
@@ -1343,6 +1383,7 @@ fn show_package_menu(app: &Rc<App>) {
 	menu.append(ID_MANUAL, "Add &Manually...", "", ItemKind::Normal);
 	menu.append(ID_CUSTOM, "Add &Custom Package...", "", ItemKind::Normal);
 	append_buckets(app, &menu);
+	append_store(app, &menu);
 	app.packages.popup_menu(&mut menu, None);
 	menu.destroy_menu();
 }
@@ -1353,6 +1394,7 @@ fn show_manager_menu(app: &Rc<App>) {
 	menu.append(ID_UPGRADE_ALL, "Upgrade &All", "", ItemKind::Normal);
 	menu.append(ID_SEARCH, "&Search and Add...", "", ItemKind::Normal);
 	append_buckets(app, &menu);
+	append_store(app, &menu);
 	app.managers_list.popup_menu(&mut menu, None);
 	menu.destroy_menu();
 }
@@ -1367,6 +1409,7 @@ fn handle_menu(app: &Rc<App>, id: i32) -> bool {
 		ID_MANUAL => add_manual(app),
 		ID_CUSTOM => add_custom(app),
 		ID_BUCKETS => ensure_manager(app, Manager::Scoop, Box::new(buckets_dialog)),
+		ID_INSTALL_STORE => install_store(app),
 		ID_INSTALL_SELECTED => run_packages(app, selected_packages(app), Action::Install),
 		ID_UPGRADE_SELECTED => run_packages(app, selected_packages(app), Action::Upgrade),
 		ID_UPGRADE_ALL => upgrade_current(app),
@@ -1474,6 +1517,7 @@ fn main() {
 		let (tx, rx) = mpsc::channel::<Msg>();
 		RX.with(|r| *r.borrow_mut() = Some(rx));
 		let config = Config::load();
+		let (installed, store_installed) = managers::detect();
 		let first_run_done = config.first_run_done;
 		let app = Rc::new(App {
 			frame,
@@ -1485,7 +1529,8 @@ fn main() {
 			tx,
 			state: RefCell::new(State {
 				config,
-				installed: managers::detect(),
+				installed,
+				store_installed,
 				current: Manager::Cargo,
 				rows: Vec::new(),
 				checked: HashSet::new(),
@@ -1498,6 +1543,7 @@ fn main() {
 			}),
 		});
 		APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+		update_store_item(&app);
 		refresh_tree(&app);
 
 		macro_rules! wire {

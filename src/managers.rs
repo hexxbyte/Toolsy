@@ -37,6 +37,8 @@ pub struct Hit {
 	pub name: String,
 	pub id: String,
 	pub version: String,
+	/// Where winget found it (`winget` or `msstore`); empty when not reported.
+	pub source: String,
 }
 
 /// A Scoop bucket; `source` is the git URL (empty when it is not known).
@@ -72,12 +74,24 @@ fn capture(script: &str) -> String {
 	}
 }
 
-/// Which managers are currently available.
-pub fn detect() -> Vec<Manager> {
-	let out = capture(
-		"foreach($n in 'winget','scoop','uv','choco','cargo'){ if(Get-Command $n -ErrorAction SilentlyContinue){ $n } }",
-	);
-	Manager::REAL.into_iter().filter(|m| out.lines().any(|l| l.trim() == m.command())).collect()
+const STORE_CHECK: &str = "Get-AppxPackage -Name Microsoft.WindowsStore";
+
+/// Which managers are currently available, and whether the Microsoft Store is installed.
+pub fn detect() -> (Vec<Manager>, bool) {
+	let out = capture(&format!(
+		"foreach($n in 'winget','scoop','uv','choco','cargo'){{ if(Get-Command $n -ErrorAction SilentlyContinue){{ $n }} }}; if({STORE_CHECK}){{ 'store' }}",
+	));
+	let found = |name: &str| out.lines().any(|l| l.trim() == name);
+	(Manager::REAL.into_iter().filter(|m| found(m.command())).collect(), found("store"))
+}
+
+/// Script that installs the Microsoft Store. `wsreset -i` returns before the Store is there,
+/// so this waits up to ten minutes for the package to appear.
+pub fn install_store_script() -> String {
+	format!(
+		"wsreset.exe -i; Write-Host 'Waiting for the Microsoft Store. This can take several minutes...'; \
+for($i=0; $i -lt 120; $i++){{ if({STORE_CHECK}){{ exit 0 }}; Start-Sleep -Seconds 5 }}; exit 1"
+	)
 }
 
 fn quote(s: &str) -> String {
@@ -282,7 +296,7 @@ pub fn search(m: Manager, query: &str) -> Vec<Hit> {
 			.filter_map(|l| {
 				let (n, rest) = l.split_once(" = \"")?;
 				let v = rest.split('"').next()?;
-				Some(Hit { name: n.trim().into(), id: n.trim().into(), version: v.into() })
+				Some(Hit { name: n.trim().into(), id: n.trim().into(), version: v.into(), source: String::new() })
 			})
 			.collect(),
 		// uv has no search; treat the query as an exact PyPI name and verify it.
@@ -294,7 +308,7 @@ pub fn search(m: Manager, query: &str) -> Vec<Hit> {
 			out.lines()
 				.filter_map(|l| {
 					let (n, v) = l.trim().split_once('|')?;
-					Some(Hit { name: n.into(), id: n.into(), version: v.into() })
+					Some(Hit { name: n.into(), id: n.into(), version: v.into(), source: String::new() })
 				})
 				.collect()
 		}
@@ -366,7 +380,8 @@ fn parse_winget(text: &str) -> Vec<Hit> {
 	let (Some(id_at), Some(ver_at)) = (find("Id"), find("Version")) else {
 		return Vec::new();
 	};
-	let end_at = find("Match").or_else(|| find("Source"));
+	let source_at = find("Source");
+	let end_at = find("Match").or(source_at);
 	lines[h + 1..]
 		.iter()
 		.filter(|l| !l.starts_with("---") && !l.trim().is_empty())
@@ -381,7 +396,8 @@ fn parse_winget(text: &str) -> Vec<Hit> {
 			let name = slice(0, id_at);
 			let id = slice(id_at, ver_at);
 			let version = slice(ver_at, end_at.unwrap_or(c.len()));
-			(!id.is_empty()).then_some(Hit { name, id, version })
+			let source = source_at.map_or_else(String::new, |at| slice(at, c.len()));
+			(!id.is_empty()).then_some(Hit { name, id, version, source })
 		})
 		.collect()
 }
@@ -391,7 +407,7 @@ fn parse_pipe(text: &str) -> Vec<Hit> {
 	text.lines()
 		.filter_map(|l| {
 			let (id, v) = l.trim().split_once('|')?;
-			(!id.is_empty()).then(|| Hit { name: id.into(), id: id.into(), version: v.into() })
+			(!id.is_empty()).then(|| Hit { name: id.into(), id: id.into(), version: v.into(), source: String::new() })
 		})
 		.collect()
 }
@@ -405,7 +421,7 @@ fn parse_scoop(text: &str) -> Vec<Hit> {
 			}
 			let (name, version, bucket) = (parts[0], parts[1], parts[2]);
 			let id = if bucket.is_empty() || bucket == "main" { name.to_string() } else { format!("{bucket}/{name}") };
-			Some(Hit { name: name.into(), id, version: version.into() })
+			Some(Hit { name: name.into(), id, version: version.into(), source: String::new() })
 		})
 		.collect()
 }

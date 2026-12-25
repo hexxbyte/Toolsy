@@ -25,6 +25,8 @@ Then choose Add selected to config.
 
 This only saves the packages to `toolsy.toml`; it does not install them.
 
+winget results include Microsoft Store apps. Each result shows its source: `winget` or `msstore`. The Store's search does not list every app; if one is missing, add its Store ID with Add Manually.
+
 ### Add Manually - Ctrl+N
 
 Enter the exact package identifier and, optionally, any parameters.
@@ -48,6 +50,12 @@ Also available from the context menu of either list when Scoop is the selected m
 Toolsy then adds the newly selected buckets and removes the ones you deselected, and shows the output in the Output box. If git is not installed, Toolsy installs it with Scoop first, since buckets need it.
 
 Before removing a bucket, Toolsy asks for confirmation. Apps installed from a removed bucket stay installed, but Scoop can no longer update them.
+
+### Install Microsoft Store
+
+Installs the Microsoft Store with `wsreset -i`, then waits up to ten minutes for it to appear. It is in the Packages menu, and in the context menus when winget is the selected manager.
+
+The menu item is unavailable when the Store is already installed.
 
 ### Edit - F2
 
