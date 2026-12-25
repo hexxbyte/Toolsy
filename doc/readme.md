@@ -10,6 +10,17 @@ It supports five package managers, plus custom download URLs:
 * [Chocolatey](https://chocolatey.org) - uses `choco`; installing packages requires administrator rights
 * [Cargo](https://doc.rust-lang.org/cargo/) - installs crates with `cargo install`
 
+## Installing Toolsy
+
+Toolsy comes in two forms:
+
+* Installer - `toolsy-x64-setup.exe` or `toolsy-arm64-setup.exe`. It installs Toolsy for all users. Your settings are saved in `%APPDATA%\Toolsy`.
+* Portable - `toolsy-x64.zip` or `toolsy-arm64.zip`. Unzip it anywhere and run `toolsy.exe`. Your settings are saved in the same folder, so you can move the whole folder to another PC.
+
+Toolsy tells the two apart by the `unins000.exe` file the installer leaves next to `toolsy.exe`.
+
+To use a different folder for your settings, set the `TOOLSY_CONFIG_DIR` environment variable to it.
+
 ## Using Toolsy
 
 The main window contains two lists:
@@ -162,7 +173,7 @@ It asks:
 
 Files are extracted into a subfolder named after the package inside the default extract location configured in Settings.
 
-By default, the extract location is the `custom` folder next to the folder where you started Toolsy. You can change this location in Settings.
+By default, the extract location is the `custom` folder inside the folder where Toolsy keeps its settings. You can change this location in Settings.
 
 Existing files are overwritten.
 
@@ -230,4 +241,4 @@ The text you enter is treated as an exact PyPI package name, and Toolsy checks t
 
 ## `toolsy.toml`
 
-Toolsy saves your package list in `toolsy.toml` in the folder from which you start the app.
+Toolsy saves your package list in `toolsy.toml`. It is in the same folder as `toolsy.exe` for the portable version, and in `%APPDATA%\Toolsy` for the installed version.

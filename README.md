@@ -15,6 +15,16 @@ cargo build --release
 
 This generates the executable at `target/release/toolsy.exe`.
 
+### Packaging
+
+```
+cargo release
+```
+
+This builds the release executable, then creates a portable zip (`toolsy-<arch>.zip`) and an Inno Setup installer (`toolsy-<arch>-setup.exe`) in `target/release`. [shipfitter](https://github.com/accessware/shipfitter) downloads Inno Setup if it isn't installed.
+
+Toolsy uses [homeport](https://github.com/accessware/homeport) to decide where its files go. The portable copy keeps `toolsy.toml` beside the executable. The installed copy, which has an `unins000.exe` beside it, uses `%APPDATA%\Toolsy`. Set `TOOLSY_CONFIG_DIR` to use another folder.
+
 ### Toolchains
 
 * Stable Rust, edition 2024 or newer, is required.

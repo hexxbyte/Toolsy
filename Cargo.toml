@@ -3,9 +3,13 @@ name = "toolsy"
 version = "0.2.0"
 edition = "2024"
 
+[workspace]
+members = ["xtask"]
+
 [dependencies]
 bzip2 = "0.6.1"
 flate2 = "1.1.11"
+homeport = "0.1.0"
 live-region = "0.3.3"
 serde = { version = "1.0.229", features = ["derive"] }
 sevenz-rust2 = "0.27.0"
@@ -18,13 +22,17 @@ zstd = "0.14.5"
 
 [build-dependencies]
 embed-manifest = "1.5.1"
+shipfitter = { version = "0.2.7", features = ["docs"] }
 
-[lints.clippy]
+[workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 missing_panics_doc = "allow"
 missing_errors_doc = "allow"
+
+[lints]
+workspace = true
 
 [profile.release]
 strip = true

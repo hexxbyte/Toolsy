@@ -1,0 +1,32 @@
+[Setup]
+AppName=Toolsy
+AppPublisher=Jonathan Rodriguez
+AppVersion=@PROJECT_VERSION@
+AppPublisherURL=https://github.com/hexxbyte/Toolsy
+DefaultDirName={autopf}\Toolsy
+DisableProgramGroupPage=yes
+DisableDirPage=yes
+OutputDir=.
+OutputBaseFilename=toolsy-@ARCH_SUFFIX@-setup
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+UninstallDisplayIcon={app}\toolsy.exe
+ArchitecturesAllowed=@ARCH_ALLOWED@
+ArchitecturesInstallIn64BitMode=@ARCH_MODE@
+
+[Files]
+Source: "toolsy.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "readme.html"; DestDir: "{app}"; Flags: ignoreversion
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
+Name: "startmenuicon"; Description: "Create a &Start menu shortcut"; Flags: unchecked
+
+[Icons]
+Name: "{autodesktop}\Toolsy"; Filename: "{app}\toolsy.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Toolsy"; Filename: "{app}\toolsy.exe"; Tasks: startmenuicon
+Name: "{autoprograms}\Toolsy User Manual"; Filename: "{app}\readme.html"; Tasks: startmenuicon
+
+[Run]
+Filename: "{app}\toolsy.exe"; Description: "{cm:LaunchProgram,Toolsy}"; Flags: nowait postinstall skipifsilent

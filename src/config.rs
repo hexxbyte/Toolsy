@@ -1,5 +1,6 @@
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, sync::OnceLock};
 
+use homeport::Homeport;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
@@ -70,8 +71,15 @@ pub struct Config {
 	pub packages: Vec<Package>,
 }
 
+/// Where Toolsy keeps its files: beside the executable when portable, in `%APPDATA%\Toolsy` when
+/// installed. `TOOLSY_CONFIG_DIR` overrides both.
+pub fn home() -> &'static Homeport {
+	static HOME: OnceLock<Homeport> = OnceLock::new();
+	HOME.get_or_init(|| Homeport::new("Toolsy").with_config_override("TOOLSY_CONFIG_DIR"))
+}
+
 pub fn default_extract_dir() -> String {
-	std::env::current_dir().unwrap_or_default().join("custom").to_string_lossy().into_owned()
+	home().config_dir().join("custom").to_string_lossy().into_owned()
 }
 
 impl Default for Config {
@@ -87,7 +95,7 @@ impl Default for Config {
 }
 
 pub fn config_path() -> PathBuf {
-	PathBuf::from("toolsy.toml")
+	home().config_dir().join("toolsy.toml")
 }
 
 impl Config {
@@ -97,6 +105,7 @@ impl Config {
 
 	pub fn save(&self) -> Result<(), String> {
 		let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
+		home().create_config_dir().map_err(|e| e.to_string())?;
 		fs::write(config_path(), text).map_err(|e| e.to_string())
 	}
 

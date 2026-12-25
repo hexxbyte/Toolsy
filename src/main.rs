@@ -1469,7 +1469,8 @@ fn handle_msg(app: &Rc<App>, msg: Msg) {
 #[allow(clippy::too_many_lines)]
 fn main() {
 	std::panic::set_hook(Box::new(|info| {
-		let _ = std::fs::write("toolsy_crash.log", info.to_string());
+		let dir = config::home().create_config_dir().unwrap_or_default();
+		let _ = std::fs::write(dir.join("toolsy_crash.log"), info.to_string());
 	}));
 	let _ = wxdragon::main(|_| {
 		let frame = Frame::builder().with_title("Toolsy").with_size(Size::new(900, 700)).build();
